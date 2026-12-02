@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ScreenCapture from "expo-screen-capture";
 import BankCards from "./BankCards";
 import OtherCards from "./OtherCards";
+import BackupScreen from "./BackupScreen";
 
 export default function App() {
   const [screen, setScreen] = useState("home");
@@ -16,6 +17,7 @@ export default function App() {
 
   if (screen === "bank") return <BankCards onBack={() => setScreen("home")} />;
   if (screen === "other") return <OtherCards onBack={() => setScreen("home")} />;
+  if (screen === "backup") return <BackupScreen onBack={() => setScreen("home")} />;
 
   return (
     <View style={s.container}>
@@ -48,6 +50,21 @@ export default function App() {
         <View style={{ flex: 1 }}>
           <Text style={s.tileTitle}>Manage Other Cards</Text>
           <Text style={s.tileSub}>Photos of the front and back of any card</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={24} color="#fff" />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[s.tile, { backgroundColor: "#6a4c93" }]}
+        onPress={() => setScreen("backup")}
+        activeOpacity={0.85}
+      >
+        <View style={s.iconCircle}>
+          <Ionicons name="swap-horizontal-outline" size={32} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.tileTitle}>Backup & Restore</Text>
+          <Text style={s.tileSub}>Encrypted export and import</Text>
         </View>
         <Ionicons name="chevron-forward" size={24} color="#fff" />
       </TouchableOpacity>

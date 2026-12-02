@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, FlatList, Image, Alert,
   StyleSheet, ScrollView, KeyboardAvoidingView, BackHandler,
@@ -7,13 +7,14 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as LocalAuthentication from "expo-local-authentication";
 import { getOtherCards, addOtherCard, removeOtherCard } from "./otherStore";
+import { fitToCard, CARD_RATIO } from "./imageUtils";
 
 function PhotoSlot({ label, uri, onPress }) {
   return (
     <TouchableOpacity style={s.slot} onPress={onPress} activeOpacity={0.8}>
       {uri ? (
         <>
-          <Image source={{ uri }} style={s.slotImg} resizeMode="contain" />
+          <Image source={{ uri }} style={s.fill} resizeMode="cover" />
           <View style={s.retake}>
             <Ionicons name="camera-outline" size={16} color="#fff" />
             <Text style={s.retakeText}>Retake</Text>
@@ -38,6 +39,7 @@ export default function OtherCards({ onBack }) {
   const [saving, setSaving] = useState(false);
   const [viewing, setViewing] = useState(null);
   const [side, setSide] = useState("front");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => setCards(await getOtherCards()), []);
   useEffect(() => { load(); }, [load]);
@@ -52,6 +54,12 @@ export default function OtherCards({ onBack }) {
     return () => sub.remove();
   }, [screen, onBack]);
 
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return cards;
+    return cards.filter((c) => c.name.toLowerCase().includes(q));
+  }, [cards, query]);
+
   const openAdd = () => {
     setName(""); setFront(null); setBack(null);
     setScreen("add");
@@ -65,14 +73,23 @@ export default function OtherCards({ onBack }) {
         "Allow camera access in your phone settings to capture card photos."
       );
     }
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.7,
-    });
-    if (res.canceled) return;
-    const uri = res.assets[0].uri;
-    if (which === "front") setFront(uri);
-    else setBack(uri);
+    try {
+      const res = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,  // shows the crop screen after the photo is taken
+        aspect: [8, 5],       // crop frame locked to card shape (Android)
+        quality: 1,
+      });
+      if (res.canceled) return;
+
+      const a = res.assets[0];
+      // guarantees exact card ratio and size on every phone
+      const fitted = await fitToCard(a.uri, a.width, a.height);
+      if (which === "front") setFront(fitted);
+      else setBack(fitted);
+    } catch (e) {
+      Alert.alert("Could not process photo", String(e?.message || e));
+    }
   };
 
   const save = async () => {
@@ -189,8 +206,8 @@ export default function OtherCards({ onBack }) {
         >
           <Image
             source={{ uri: side === "front" ? viewing.frontUri : viewing.backUri }}
-            style={{ width: "100%", height: "100%" }}
-            resizeMode="contain"
+            style={s.fill}
+            resizeMode="cover"
           />
         </TouchableOpacity>
         <Text style={s.hint}>Tap the photo to flip</Text>
@@ -213,12 +230,37 @@ export default function OtherCards({ onBack }) {
         <Text style={s.title}>Other Cards</Text>
       </View>
 
+      {/* SEARCH */}
+      <View style={s.searchBox}>
+        <Ionicons name="search-outline" size={20} color="#777" />
+        <TextInput
+          style={s.searchInput}
+          placeholder="Search by card name"
+          value={query}
+          onChangeText={setQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+        {!!query && (
+          <TouchableOpacity onPress={() => setQuery("")}>
+            <Ionicons name="close-circle" size={20} color="#999" />
+          </TouchableOpacity>
+        )}
+      </View>
+
       <FlatList
-        data={cards}
+        data={filtered}
         keyExtractor={(c) => c.id}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingBottom: 100 }}
         ListEmptyComponent={
-          <Text style={s.empty}>No cards yet. Tap + to capture one.</Text>
+          <Text style={s.empty}>
+            {cards.length === 0
+              ? "No cards yet. Tap + to capture one."
+              : "No cards match your search."}
+          </Text>
         }
         renderItem={({ item }) => (
           <TouchableOpacity style={s.row} onPress={() => openCard(item)} activeOpacity={0.8}>
@@ -246,6 +288,12 @@ const s = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 18 },
   backBtn: { padding: 4 },
   title: { fontSize: 26, fontWeight: "700", flexShrink: 1 },
+  searchBox: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: "#fff", borderRadius: 12, borderWidth: 1, borderColor: "#dde2ee",
+    paddingHorizontal: 12, height: 46, marginBottom: 16,
+  },
+  searchInput: { flex: 1, fontSize: 16 },
   empty: { textAlign: "center", color: "#888", marginTop: 60 },
   row: {
     flexDirection: "row", alignItems: "center", gap: 14,
@@ -263,19 +311,23 @@ const s = StyleSheet.create({
   },
   input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 10, padding: 12, marginBottom: 16, fontSize: 16, backgroundColor: "#fff" },
   label: { fontSize: 15, fontWeight: "600", marginBottom: 8 },
+
+  // card-shaped frame: full width, fixed 8:5 ratio, photo fills it exactly
   slot: {
-    height: 190, borderRadius: 14, borderWidth: 2, borderStyle: "dashed",
-    borderColor: "#9ccfd4", backgroundColor: "#eaf6f7", marginBottom: 18, overflow: "hidden",
+    width: "100%", aspectRatio: CARD_RATIO, borderRadius: 14,
+    borderWidth: 2, borderStyle: "dashed", borderColor: "#9ccfd4",
+    backgroundColor: "#eaf6f7", marginBottom: 18, overflow: "hidden",
   },
+  fill: { width: "100%", height: "100%" },
   slotEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6 },
   slotLabel: { color: "#00838f", fontWeight: "600" },
-  slotImg: { width: "100%", height: "100%", backgroundColor: "#dfe9ea" },
   retake: {
     position: "absolute", right: 10, bottom: 10, flexDirection: "row", gap: 4,
     alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)",
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14,
   },
   retakeText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+
   save: { backgroundColor: "#00838f", padding: 14, borderRadius: 10, alignItems: "center", marginTop: 4 },
   saveText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   cancel: { textAlign: "center", color: "#555", marginTop: 16, fontSize: 16 },
@@ -285,7 +337,8 @@ const s = StyleSheet.create({
   tabText: { color: "#444", fontWeight: "600" },
   tabTextActive: { color: "#fff" },
   viewBox: {
-    height: 420, borderRadius: 14, backgroundColor: "#0d1b1e", overflow: "hidden",
+    width: "100%", aspectRatio: CARD_RATIO, borderRadius: 14,
+    backgroundColor: "#0d1b1e", overflow: "hidden",
   },
   hint: { textAlign: "center", color: "#888", fontSize: 12, marginTop: 8 },
   deleteBtn: {

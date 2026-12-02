@@ -10,12 +10,14 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.prashanth.cardwallet",
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png",
-        "softwareKeyboardLayoutMode": "resize"
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
     "web": {
@@ -28,7 +30,8 @@
         {
           "cameraPermission": "Allow Card Wallet to use the camera to capture your card photos."
         }
-      ]
+      ],
+      "expo-sharing"
     ]
   }
 }
